@@ -1,0 +1,13 @@
+# Large Landsat raster stacks (~305 MB; regenerate with src/Landsat_VIs_LST_Upo.js)
+data/RS/*.tif
+
+# R session and workspace artifacts
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+*.Rproj
+
+# OS clutter
+.DS_Store
+Thumbs.db

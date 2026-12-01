@@ -13,9 +13,9 @@ invisible(Sys.setlocale("LC_TIME", "C"))
 #   open-water pixel classification map (Figure S8b; Manuscript Sections 2.3,
 #   2.5, 3.4; Table 4; Figure S8).
 #
-# Inputs (read-only):
-#   - Results/extracted_data/VI_LST_pixel_30m.csv
-#   - Results/extracted_data/VI_LST_grid_120m.csv
+# Inputs (read-only; prefers Results/extracted_data/ from script 01, falling back to data/input/ for VI_LST CSVs):
+#   - VI_LST_pixel_30m.csv
+#   - VI_LST_grid_120m.csv
 #   - Results/spatial_vi_aggregation/grid_vi_distributions.csv
 #   - Results/spatial_vi_aggregation/mean_median_spatial_models.csv
 #
@@ -41,8 +41,12 @@ for (fn in c("moran_global_analytic", "fit_sem_ml"))
 load_function("src/07_ndvi_threshold_sem.R", "fit_pair")
 
 # 2. Load extracted datasets & verify optical/LST consistency across inputs
-px <- read.csv("Results/extracted_data/VI_LST_pixel_30m.csv")
-gr <- read.csv("Results/extracted_data/VI_LST_grid_120m.csv")
+resolve_extracted <- function(name) {
+  p <- file.path("Results/extracted_data", name)
+  if (file.exists(p)) p else file.path("data/input", name)
+}
+px <- read.csv(resolve_extracted("VI_LST_pixel_30m.csv"))
+gr <- read.csv(resolve_extracted("VI_LST_grid_120m.csv"))
 vi <- read.csv("Results/spatial_vi_aggregation/grid_vi_distributions.csv")
 reference <- read.csv("Results/spatial_vi_aggregation/mean_median_spatial_models.csv")
 stopifnot(!anyDuplicated(gr[c("date","id")]), !anyDuplicated(vi[c("date","id","VI")]))

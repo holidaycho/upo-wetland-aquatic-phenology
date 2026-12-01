@@ -551,51 +551,56 @@ generate_main_figures <- function() {
   # ------------------------------------------------------------------------------
   # Figures 4, 5, 6: Spatial NDVI Variation (2022, 2023, 2024; 30 m C2 L2SP)
   # ------------------------------------------------------------------------------
-  water_sf <- st_read(auxiliary_input("Upo_water.gpkg"), quiet = TRUE)
-  grid_sf  <- st_read(auxiliary_input("Upo_wetland_grid.gpkg"), quiet = TRUE) |> arrange(id)
-  ndvi_r   <- landsat_stack("NDVI")
-  r_dates  <- as.Date(substr(names(ndvi_r), 2, 9), format = "%Y%m%d")
+  ndvi_tif <- "data/RS/Landsat_NDVI_Stacked_Upo_2019_2025.tif"
+  if (file.exists(ndvi_tif)) {
+    water_sf <- st_read(auxiliary_input("Upo_water.gpkg"), quiet = TRUE)
+    grid_sf  <- st_read(auxiliary_input("Upo_wetland_grid.gpkg"), quiet = TRUE) |> arrange(id)
+    ndvi_r   <- landsat_stack("NDVI")
+    r_dates  <- as.Date(substr(names(ndvi_r), 2, 9), format = "%Y%m%d")
 
-  # Crop extent around Upo_water
-  wb <- st_bbox(water_sf)
-  crop_ext <- ext(wb["xmin"] - 120, wb["xmax"] + 120, wb["ymin"] - 120, wb["ymax"] + 120)
+    # Crop extent around Upo_water
+    wb <- st_bbox(water_sf)
+    crop_ext <- ext(wb["xmin"] - 120, wb["xmax"] + 120, wb["ymin"] - 120, wb["ymax"] + 120)
 
-  plot_ndvi_panels <- function(date_vec, fig_title, out_file) {
-    df_all <- map_dfr(date_vec, function(dt_str) {
-      idx <- which(r_dates == as.Date(dt_str))[1]
-      stopifnot(length(idx) == 1L && !is.na(idx))
-      r_sub <- crop(ndvi_r[[idx]], crop_ext) / 10000
-      r_sub <- clamp(r_sub, lower = -0.2, upper = 0.9)
-      d <- as.data.frame(r_sub, xy = TRUE, na.rm = FALSE)
-      names(d)[3] <- "NDVI"
-      d$date_label <- dt_str
-      d
-    }) |>
-      mutate(date_label = factor(date_label, levels = date_vec))
+    plot_ndvi_panels <- function(date_vec, fig_title, out_file) {
+      df_all <- map_dfr(date_vec, function(dt_str) {
+        idx <- which(r_dates == as.Date(dt_str))[1]
+        stopifnot(length(idx) == 1L && !is.na(idx))
+        r_sub <- crop(ndvi_r[[idx]], crop_ext) / 10000
+        r_sub <- clamp(r_sub, lower = -0.2, upper = 0.9)
+        d <- as.data.frame(r_sub, xy = TRUE, na.rm = FALSE)
+        names(d)[3] <- "NDVI"
+        d$date_label <- dt_str
+        d
+      }) |>
+        mutate(date_label = factor(date_label, levels = date_vec))
 
-    p <- ggplot() +
-      geom_raster(data = df_all, aes(x, y, fill = NDVI)) +
-      geom_sf(data = water_sf, fill = NA, color = "black", linewidth = 0.45) +
-      geom_sf(data = st_union(grid_sf), fill = NA, color = "white", linewidth = 0.5, linetype = 2) +
-      facet_wrap(~ date_label, nrow = 1) +
-      scale_fill_gradientn(
-        colors = c("#2166AC", "#67A9CF", "#F7F7F7", "#A6D96A", "#1A9641", "#00441B"),
-        limits = c(-0.2, 0.9), na.value = "grey85", name = "NDVI"
-      ) +
-      coord_sf(xlim = c(wb["xmin"] - 80, wb["xmax"] + 80), ylim = c(wb["ymin"] - 80, wb["ymax"] + 80), expand = FALSE) +
-      theme_bw() +
-      theme(
-        axis.text = element_blank(), axis.ticks = element_blank(),
-        legend.position = "bottom", legend.key.width = unit(1.6, "cm")
-      ) +
-      labs(title = fig_title, subtitle = "Black outline: Upo main water body; dashed white outline: 40-grid study area (EPSG:32652)", x = NULL, y = NULL)
-    ggsave(file.path(OUT_DIR, out_file), p, width = 12, height = 4.8, dpi = 300, bg = "white")
-    cat("Saved", out_file, "\n")
+      p <- ggplot() +
+        geom_raster(data = df_all, aes(x, y, fill = NDVI)) +
+        geom_sf(data = water_sf, fill = NA, color = "black", linewidth = 0.45) +
+        geom_sf(data = st_union(grid_sf), fill = NA, color = "white", linewidth = 0.5, linetype = 2) +
+        facet_wrap(~ date_label, nrow = 1) +
+        scale_fill_gradientn(
+          colors = c("#2166AC", "#67A9CF", "#F7F7F7", "#A6D96A", "#1A9641", "#00441B"),
+          limits = c(-0.2, 0.9), na.value = "grey85", name = "NDVI"
+        ) +
+        coord_sf(xlim = c(wb["xmin"] - 80, wb["xmax"] + 80), ylim = c(wb["ymin"] - 80, wb["ymax"] + 80), expand = FALSE) +
+        theme_bw() +
+        theme(
+          axis.text = element_blank(), axis.ticks = element_blank(),
+          legend.position = "bottom", legend.key.width = unit(1.6, "cm")
+        ) +
+        labs(title = fig_title, subtitle = "Black outline: Upo main water body; dashed white outline: 40-grid study area (EPSG:32652)", x = NULL, y = NULL)
+      ggsave(file.path(OUT_DIR, out_file), p, width = 12, height = 4.8, dpi = 300, bg = "white")
+      cat("Saved", out_file, "\n")
+    }
+
+    plot_ndvi_panels(c("2022-07-25", "2022-08-25", "2022-10-20"), "Spatial Variation in Landsat 30 m NDVI During 2022", "Figure_04_NDVI_2022.png")
+    plot_ndvi_panels(c("2023-07-27", "2023-08-12", "2023-08-20", "2023-09-29"), "Spatial Variation in Landsat 30 m NDVI During 2023 (Pre- and Post-Typhoon Khanun)", "Figure_05_NDVI_2023.png")
+    plot_ndvi_panels(c("2024-07-30", "2024-08-23", "2024-09-23"), "Spatial Variation in Landsat 30 m NDVI During 2024", "Figure_06_NDVI_2024.png")
+  } else {
+    message("Skipping Figures 4–6: data/RS/Landsat_NDVI_Stacked_Upo_2019_2025.tif not found. Re-export with src/Landsat_VIs_LST_Upo.js to regenerate these maps.")
   }
-
-  plot_ndvi_panels(c("2022-07-25", "2022-08-25", "2022-10-20"), "Spatial Variation in Landsat 30 m NDVI During 2022", "Figure_04_NDVI_2022.png")
-  plot_ndvi_panels(c("2023-07-27", "2023-08-12", "2023-08-20", "2023-09-29"), "Spatial Variation in Landsat 30 m NDVI During 2023 (Pre- and Post-Typhoon Khanun)", "Figure_05_NDVI_2023.png")
-  plot_ndvi_panels(c("2024-07-30", "2024-08-23", "2024-09-23"), "Spatial Variation in Landsat 30 m NDVI During 2024", "Figure_06_NDVI_2024.png")
 
   # ------------------------------------------------------------------------------
   # Figure 7: Landsat LST vs. NDVI & EVI (shared x-axis 32.5–40.0 C, neutral labels; Section 2.1 & 3.4)
@@ -722,70 +727,83 @@ generate_main_figures <- function() {
   # ------------------------------------------------------------------------------
   # Figure 11: Terrestrial Vegetation Phenology (Common Reeds & Willow, C2 L2SP)
   # ------------------------------------------------------------------------------
-  wr_pts <- st_read(auxiliary_input("WillowReed_squares_120m.gpkg"), quiet = TRUE)
-  evi_r  <- landsat_stack("EVI")
-  lst_r  <- landsat_stack("LST")
-  keep_l <- which(year(r_dates) %in% YEARS)
+  rs_fig11 <- file.path("data/RS", c(
+    "Landsat_NDVI_Stacked_Upo_2019_2025.tif",
+    "Landsat_EVI_Stacked_Upo_2019_2025.tif",
+    "Landsat_LST_Stacked_Upo_2019_2025.tif"
+  ))
+  if (all(file.exists(rs_fig11))) {
+    if (!exists("ndvi_r")) {
+      ndvi_r  <- landsat_stack("NDVI")
+      r_dates <- as.Date(substr(names(ndvi_r), 2, 9), format = "%Y%m%d")
+    }
+    wr_pts <- st_read(auxiliary_input("WillowReed_squares_120m.gpkg"), quiet = TRUE)
+    evi_r  <- landsat_stack("EVI")
+    lst_r  <- landsat_stack("LST")
+    keep_l <- which(year(r_dates) %in% YEARS)
 
-  ex_n <- terra::extract(ndvi_r[[keep_l]], vect(wr_pts), fun = mean, na.rm = TRUE)[, -1, drop = FALSE]
-  ex_e <- terra::extract(evi_r[[keep_l]],  vect(wr_pts), fun = mean, na.rm = TRUE)[, -1, drop = FALSE]
-  ex_l <- terra::extract(lst_r[[keep_l]],  vect(wr_pts), fun = mean, na.rm = TRUE)[, -1, drop = FALSE]
+    ex_n <- terra::extract(ndvi_r[[keep_l]], vect(wr_pts), fun = mean, na.rm = TRUE)[, -1, drop = FALSE]
+    ex_e <- terra::extract(evi_r[[keep_l]],  vect(wr_pts), fun = mean, na.rm = TRUE)[, -1, drop = FALSE]
+    ex_l <- terra::extract(lst_r[[keep_l]],  vect(wr_pts), fun = mean, na.rm = TRUE)[, -1, drop = FALSE]
 
-  wr_obs <- map_dfr(seq_len(nrow(wr_pts)), function(i) {
-    tibble(
-      id    = wr_pts$id[i],
-      Veg   = if_else(wr_pts$id[i] == 51L, "Phragmites australis grassland (ID 51)", "Salix spp. willow stand (ID 61)"),
-      date  = r_dates[keep_l],
-      year  = year(r_dates[keep_l]),
-      DOY   = yday(r_dates[keep_l]),
-      NDVI  = as.numeric(ex_n[i, ]) / 10000,
-      EVI   = as.numeric(ex_e[i, ]) / 10000,
-      LST_C = as.numeric(ex_l[i, ]) / 100
-    )
-  })
-
-  wr_curves <- expand_grid(id = wr_pts$id, year = YEARS) |>
-    pmap_dfr(function(id, year) {
-      sub <- wr_obs |> filter(.data$id == .env$id, .data$year == .env$year) |> arrange(DOY)
-      veg_nm <- unique(sub$Veg)[1]
-      tout <- seq(1, 365, by = 1)
-      # Fit NDVI, EVI, and harmonic LST
-      sn <- sub |> filter(is.finite(NDVI))
-      se <- sub |> filter(is.finite(EVI))
-      sl <- sub |> filter(is.finite(LST_C))
-      cf_n <- FitDL.Beck(y = sn$NDVI, t = sn$DOY, tout = tout, w = rep(1, nrow(sn)), method = "nlminb", iters = 1L)$par["nlminb", PN]
-      cf_e <- FitDL.Beck(y = se$EVI,  t = se$DOY, tout = tout, w = rep(1, nrow(se)), method = "nlminb", iters = 1L)$par["nlminb", PN]
-      hm   <- coef(lm(LST_C ~ sin(2 * pi * DOY / 365) + cos(2 * pi * DOY / 365), data = sl))
+    wr_obs <- map_dfr(seq_len(nrow(wr_pts)), function(i) {
       tibble(
-        id = id, Veg = veg_nm, year = year, DOY = tout,
-        NDVI_fit = doubleLog.Beck(cf_n, tout),
-        EVI_fit  = doubleLog.Beck(cf_e, tout),
-        LST_fit  = hm[1] + hm[2] * sin(2 * pi * tout / 365) + hm[3] * cos(2 * pi * tout / 365)
+        id    = wr_pts$id[i],
+        Veg   = if_else(wr_pts$id[i] == 51L, "Phragmites australis grassland (ID 51)", "Salix spp. willow stand (ID 61)"),
+        date  = r_dates[keep_l],
+        year  = year(r_dates[keep_l]),
+        DOY   = yday(r_dates[keep_l]),
+        NDVI  = as.numeric(ex_n[i, ]) / 10000,
+        EVI   = as.numeric(ex_e[i, ]) / 10000,
+        LST_C = as.numeric(ex_l[i, ]) / 100
       )
     })
 
-  p_fig11 <- ggplot() +
-    geom_point(data = filter(wr_obs, is.finite(EVI)),   aes(DOY, EVI,          color = "EVI"),  size = 1.4, alpha = 0.65) +
-    geom_point(data = filter(wr_obs, is.finite(NDVI)),  aes(DOY, NDVI,         color = "NDVI"), size = 1.4, alpha = 0.65) +
-    geom_point(data = filter(wr_obs, is.finite(LST_C)), aes(DOY, LST_C / lst_scale, color = "Landsat LST"), size = 1.3, alpha = 0.55) +
-    geom_line(data = wr_curves, aes(DOY, EVI_fit,  color = "EVI"),  linewidth = 0.9) +
-    geom_line(data = wr_curves, aes(DOY, NDVI_fit, color = "NDVI"), linewidth = 0.9) +
-    geom_line(data = wr_curves, aes(DOY, LST_fit / lst_scale, color = "Landsat LST"), linewidth = 0.85, linetype = 2) +
-    scale_y_continuous(
-      name = "Vegetation index (NDVI / EVI)",
-      limits = c(-0.15, 1.0),
-      sec.axis = sec_axis(~ . * lst_scale, name = "Landsat surface temperature, LST (°C)")
-    ) +
-    scale_color_manual(values = c("EVI" = "#2E86C1", "NDVI" = "#27AE60", "Landsat LST" = "#C0392B"), breaks = c("EVI", "NDVI", "Landsat LST"), name = NULL) +
-    facet_grid(Veg ~ year) +
-    theme_bw() +
-    theme(legend.position = "bottom") +
-    labs(
-      title = "Phenology Curves of Terrestrial Wetland Vegetation (Common Reeds and Willow, 2022–2024)",
-      x = "Day of year (DOY)"
-    )
-  ggsave(file.path(OUT_DIR, "Figure_11_terrestrial_comparison.png"), p_fig11, width = 11.5, height = 6.8, dpi = 300, bg = "white")
-  cat("Saved Figure_11_terrestrial_comparison.png\n")
+    wr_curves <- expand_grid(id = wr_pts$id, year = YEARS) |>
+      pmap_dfr(function(id, year) {
+        sub <- wr_obs |> filter(.data$id == .env$id, .data$year == .env$year) |> arrange(DOY)
+        veg_nm <- unique(sub$Veg)[1]
+        tout <- seq(1, 365, by = 1)
+        # Fit NDVI, EVI, and harmonic LST
+        sn <- sub |> filter(is.finite(NDVI))
+        se <- sub |> filter(is.finite(EVI))
+        sl <- sub |> filter(is.finite(LST_C))
+        cf_n <- FitDL.Beck(y = sn$NDVI, t = sn$DOY, tout = tout, w = rep(1, nrow(sn)), method = "nlminb", iters = 1L)$par["nlminb", PN]
+        cf_e <- FitDL.Beck(y = se$EVI,  t = se$DOY, tout = tout, w = rep(1, nrow(se)), method = "nlminb", iters = 1L)$par["nlminb", PN]
+        hm   <- coef(lm(LST_C ~ sin(2 * pi * DOY / 365) + cos(2 * pi * DOY / 365), data = sl))
+        tibble(
+          id = id, Veg = veg_nm, year = year, DOY = tout,
+          NDVI_fit = doubleLog.Beck(cf_n, tout),
+          EVI_fit  = doubleLog.Beck(cf_e, tout),
+          LST_fit  = hm[1] + hm[2] * sin(2 * pi * tout / 365) + hm[3] * cos(2 * pi * tout / 365)
+        )
+      })
+
+    p_fig11 <- ggplot() +
+      geom_point(data = filter(wr_obs, is.finite(EVI)),   aes(DOY, EVI,          color = "EVI"),  size = 1.4, alpha = 0.65) +
+      geom_point(data = filter(wr_obs, is.finite(NDVI)),  aes(DOY, NDVI,         color = "NDVI"), size = 1.4, alpha = 0.65) +
+      geom_point(data = filter(wr_obs, is.finite(LST_C)), aes(DOY, LST_C / lst_scale, color = "Landsat LST"), size = 1.3, alpha = 0.55) +
+      geom_line(data = wr_curves, aes(DOY, EVI_fit,  color = "EVI"),  linewidth = 0.9) +
+      geom_line(data = wr_curves, aes(DOY, NDVI_fit, color = "NDVI"), linewidth = 0.9) +
+      geom_line(data = wr_curves, aes(DOY, LST_fit / lst_scale, color = "Landsat LST"), linewidth = 0.85, linetype = 2) +
+      scale_y_continuous(
+        name = "Vegetation index (NDVI / EVI)",
+        limits = c(-0.15, 1.0),
+        sec.axis = sec_axis(~ . * lst_scale, name = "Landsat surface temperature, LST (°C)")
+      ) +
+      scale_color_manual(values = c("EVI" = "#2E86C1", "NDVI" = "#27AE60", "Landsat LST" = "#C0392B"), breaks = c("EVI", "NDVI", "Landsat LST"), name = NULL) +
+      facet_grid(Veg ~ year) +
+      theme_bw() +
+      theme(legend.position = "bottom") +
+      labs(
+        title = "Phenology Curves of Terrestrial Wetland Vegetation (Common Reeds and Willow, 2022–2024)",
+        x = "Day of year (DOY)"
+      )
+    ggsave(file.path(OUT_DIR, "Figure_11_terrestrial_comparison.png"), p_fig11, width = 11.5, height = 6.8, dpi = 300, bg = "white")
+    cat("Saved Figure_11_terrestrial_comparison.png\n")
+  } else {
+    message("Skipping Figure 11: Landsat NDVI/EVI/LST GeoTIFF stacks not found in data/RS/. Re-export with src/Landsat_VIs_LST_Upo.js to regenerate this figure.")
+  }
 
   # ------------------------------------------------------------------------------
   # Copy pre-generated main (Figs. 8, 9b) and supplemental (Figs. S1–S2, S6–S11) figures

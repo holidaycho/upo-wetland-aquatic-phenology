@@ -440,66 +440,75 @@ ggsave(file.path(OUT_DIR, "10_typhoon_khanun_disturbance.png"), p_typh, width = 
 # ------------------------------------------------------------------------------
 # 6. Terrestrial Vegetation Phenology (Willow & Common Reed, Fig. 11, C2 L2SP)
 # ------------------------------------------------------------------------------
-wr_pts <- st_read("data/input/WillowReed_squares_120m.gpkg", quiet = TRUE)
-ndvi_r <- rast("data/RS/Landsat_NDVI_Stacked_Upo_2019_2025.tif")
-evi_r  <- rast("data/RS/Landsat_EVI_Stacked_Upo_2019_2025.tif")
-lst_r  <- rast("data/RS/Landsat_LST_Stacked_Upo_2019_2025.tif")
+rs_paths <- c(
+  "data/RS/Landsat_NDVI_Stacked_Upo_2019_2025.tif",
+  "data/RS/Landsat_EVI_Stacked_Upo_2019_2025.tif",
+  "data/RS/Landsat_LST_Stacked_Upo_2019_2025.tif"
+)
+if (all(file.exists(rs_paths))) {
+  wr_pts <- st_read("data/input/WillowReed_squares_120m.gpkg", quiet = TRUE)
+  ndvi_r <- rast(rs_paths[1])
+  evi_r  <- rast(rs_paths[2])
+  lst_r  <- rast(rs_paths[3])
 
-bnames <- names(ndvi_r)
-dates_r <- as.Date(substr(bnames, 2, 9), format = "%Y%m%d")
-yr_r    <- as.integer(year(dates_r))
-keep_l  <- which(yr_r %in% YEARS)
+  bnames <- names(ndvi_r)
+  dates_r <- as.Date(substr(bnames, 2, 9), format = "%Y%m%d")
+  yr_r    <- as.integer(year(dates_r))
+  keep_l  <- which(yr_r %in% YEARS)
 
-ex_n <- terra::extract(ndvi_r[[keep_l]], vect(wr_pts), fun = mean, na.rm = TRUE)[, -1, drop = FALSE]
-ex_e <- terra::extract(evi_r[[keep_l]],  vect(wr_pts), fun = mean, na.rm = TRUE)[, -1, drop = FALSE]
-ex_l <- terra::extract(lst_r[[keep_l]],  vect(wr_pts), fun = mean, na.rm = TRUE)[, -1, drop = FALSE]
+  ex_n <- terra::extract(ndvi_r[[keep_l]], vect(wr_pts), fun = mean, na.rm = TRUE)[, -1, drop = FALSE]
+  ex_e <- terra::extract(evi_r[[keep_l]],  vect(wr_pts), fun = mean, na.rm = TRUE)[, -1, drop = FALSE]
+  ex_l <- terra::extract(lst_r[[keep_l]],  vect(wr_pts), fun = mean, na.rm = TRUE)[, -1, drop = FALSE]
 
-wr_df <- map_dfr(seq_len(nrow(wr_pts)), function(i) {
-  tibble(
-    id    = wr_pts$id[i],
-    Veg   = wr_pts$Veg[i],
-    date  = dates_r[keep_l],
-    year  = yr_r[keep_l],
-    DOY   = as.integer(yday(dates_r[keep_l])),
-    NDVI  = as.numeric(ex_n[i, ]) / 10000,
-    EVI   = as.numeric(ex_e[i, ]) / 10000,
-    LST_C = as.numeric(ex_l[i, ]) / 100
-  )
-})
-
-get_phen_20 <- function(t, y) {
-  p <- which.max(y); peak <- t[p]; amp <- diff(range(y))
-  th <- min(y) + 0.2 * amp
-  i <- seq_len(length(y) - 1L)
-  up <- which(head(y, -1L) < th & tail(y, -1L) >= th & i < p)
-  dn <- which(head(y, -1L) >= th & tail(y, -1L) < th & i >= p)
-  cross <- function(j) t[j] + (th - y[j]) * (t[j + 1L] - t[j]) / (y[j + 1L] - y[j])
-  sos <- if (length(up)) cross(tail(up, 1L)) else NA_real_
-  eos <- if (length(dn)) cross(dn[1L]) else NA_real_
-  tibble(SOS20 = sos, EOS20 = eos, LGS20 = eos - sos, peak_DOY = peak, peak_VI = max(y))
-}
-
-wr_phen <- expand_grid(id = wr_pts$id, year = YEARS, VI = c("EVI", "NDVI")) |>
-  pmap_dfr(function(id, year, VI) {
-    sub <- wr_df |> filter(.data$id == .env$id, .data$year == .env$year, is.finite(NDVI), is.finite(.data[[VI]])) |> arrange(DOY)
-    veg_nm <- unique(sub$Veg)[1]
-    t <- sub$DOY; y <- sub[[VI]]; n <- length(y)
-    tout <- seq(1, if (leap_year(year)) 366 else 365, by = 0.1)
-    fit <- FitDL.Beck(y = y, t = t, tout = tout, w = rep(1, n), method = "nlminb", iters = 1L)
-    cf  <- fit$par["nlminb", PN]
-    yhat <- doubleLog.Beck(cf, t); fitted <- doubleLog.Beck(cf, tout)
-    resid <- y - yhat
-    bind_cols(
-      tibble(id = id, Veg = veg_nm, year = year, VI = VI, n = n,
-             R2 = 1 - sum(resid^2) / sum((y - mean(y))^2),
-             RMSE = sqrt(mean(resid^2))),
-      get_phen_20(tout, fitted)
+  wr_df <- map_dfr(seq_len(nrow(wr_pts)), function(i) {
+    tibble(
+      id    = wr_pts$id[i],
+      Veg   = wr_pts$Veg[i],
+      date  = dates_r[keep_l],
+      year  = yr_r[keep_l],
+      DOY   = as.integer(yday(dates_r[keep_l])),
+      NDVI  = as.numeric(ex_n[i, ]) / 10000,
+      EVI   = as.numeric(ex_e[i, ]) / 10000,
+      LST_C = as.numeric(ex_l[i, ]) / 100
     )
   })
 
-write.csv(wr_phen, file.path(OUT_DIR, "08_terrestrial_willow_reed_phenology.csv"), row.names = FALSE)
-cat("\n=== 6. TERRESTRIAL VEGETATION PHENOLOGY (Willow & Common Reeds, C2 L2SP) ===\n")
-print(wr_phen, n = 20, width = Inf)
+  get_phen_20 <- function(t, y) {
+    p <- which.max(y); peak <- t[p]; amp <- diff(range(y))
+    th <- min(y) + 0.2 * amp
+    i <- seq_len(length(y) - 1L)
+    up <- which(head(y, -1L) < th & tail(y, -1L) >= th & i < p)
+    dn <- which(head(y, -1L) >= th & tail(y, -1L) < th & i >= p)
+    cross <- function(j) t[j] + (th - y[j]) * (t[j + 1L] - t[j]) / (y[j + 1L] - y[j])
+    sos <- if (length(up)) cross(tail(up, 1L)) else NA_real_
+    eos <- if (length(dn)) cross(dn[1L]) else NA_real_
+    tibble(SOS20 = sos, EOS20 = eos, LGS20 = eos - sos, peak_DOY = peak, peak_VI = max(y))
+  }
+
+  wr_phen <- expand_grid(id = wr_pts$id, year = YEARS, VI = c("EVI", "NDVI")) |>
+    pmap_dfr(function(id, year, VI) {
+      sub <- wr_df |> filter(.data$id == .env$id, .data$year == .env$year, is.finite(NDVI), is.finite(.data[[VI]])) |> arrange(DOY)
+      veg_nm <- unique(sub$Veg)[1]
+      t <- sub$DOY; y <- sub[[VI]]; n <- length(y)
+      tout <- seq(1, if (leap_year(year)) 366 else 365, by = 0.1)
+      fit <- FitDL.Beck(y = y, t = t, tout = tout, w = rep(1, n), method = "nlminb", iters = 1L)
+      cf  <- fit$par["nlminb", PN]
+      yhat <- doubleLog.Beck(cf, t); fitted <- doubleLog.Beck(cf, tout)
+      resid <- y - yhat
+      bind_cols(
+        tibble(id = id, Veg = veg_nm, year = year, VI = VI, n = n,
+               R2 = 1 - sum(resid^2) / sum((y - mean(y))^2),
+               RMSE = sqrt(mean(resid^2))),
+        get_phen_20(tout, fitted)
+      )
+    })
+
+  write.csv(wr_phen, file.path(OUT_DIR, "08_terrestrial_willow_reed_phenology.csv"), row.names = FALSE)
+  cat("\n=== 6. TERRESTRIAL VEGETATION PHENOLOGY (Willow & Common Reeds, C2 L2SP) ===\n")
+  print(wr_phen, n = 20, width = Inf)
+} else {
+  message("Skipping Section 6 (terrestrial willow/reed phenology): Landsat GeoTIFF stacks not found in data/RS/. Re-export with src/Landsat_VIs_LST_Upo.js to regenerate 08_terrestrial_willow_reed_phenology.csv.")
+}
 
 writeLines(capture.output(sessionInfo()), file.path(OUT_DIR, "sessionInfo.txt"))
 cat("\nAll remaining analyses saved to:", normalizePath(OUT_DIR), "\n")

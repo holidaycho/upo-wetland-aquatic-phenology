@@ -33,9 +33,9 @@ invisible(Sys.setlocale("LC_TIME", "C"))
 #               ML SEMs for 120 m phenology contrasts (Section 3.3, Table 3)
 #     E. Summary diagnostic figures (PNG, 300 dpi).
 #
-# Inputs (read-only):
-#   - Results/extracted_data/VI_LST_pixel_30m.csv
-#   - Results/extracted_data/VI_LST_grid_120m.csv
+# Inputs (read-only; prefers Results/extracted_data/ from script 01, falling back to data/input/ for VI_LST CSVs):
+#   - VI_LST_pixel_30m.csv
+#   - VI_LST_grid_120m.csv
 #   - Results/spatial_vi_aggregation/grid_vi_distributions.csv
 #   - Results/spatial_vi_aggregation/mean_median_spatial_models.csv
 #   - Results/phenology_M4_120m/pheno_M4.csv
@@ -92,9 +92,13 @@ eval(parse(text = source_text[seq_len(end_idx - 1L)]))
 # ------------------------------------------------------------------------------
 # 0. Load datasets & build spatial weights + shoreline distance
 # ------------------------------------------------------------------------------
-px <- read.csv("Results/extracted_data/VI_LST_pixel_30m.csv", stringsAsFactors = FALSE) |>
+resolve_extracted <- function(name) {
+  p <- file.path("Results/extracted_data", name)
+  if (file.exists(p)) p else file.path("data/input", name)
+}
+px <- read.csv(resolve_extracted("VI_LST_pixel_30m.csv"), stringsAsFactors = FALSE) |>
   mutate(date = as.Date(date), month = as.integer(month(date)))
-gr <- read.csv("Results/extracted_data/VI_LST_grid_120m.csv", stringsAsFactors = FALSE) |>
+gr <- read.csv(resolve_extracted("VI_LST_grid_120m.csv"), stringsAsFactors = FALSE) |>
   mutate(date = as.Date(date), month = as.integer(month(date)))
 vi_dist <- read.csv("Results/spatial_vi_aggregation/grid_vi_distributions.csv", stringsAsFactors = FALSE)
 ref_mod <- read.csv("Results/spatial_vi_aggregation/mean_median_spatial_models.csv", stringsAsFactors = FALSE)
